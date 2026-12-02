@@ -74,7 +74,8 @@ class Settings:
     max_file_bytes: int = 2_000_000
     max_files_per_save: int = 300
 
-    # Claude. "bedrock" in production, "anthropic" for local development, "off" to disable.
+    # Claude. "bedrock" in production, "anthropic" for local development, "demo" (local only)
+    # for a canned reply when testing screens, "off" to disable.
     claude_engine: str = "off"
     aws_region: str = "eu-west-2"
     anthropic_api_key: str = field(default="", repr=False)
@@ -84,7 +85,8 @@ class Settings:
 
     # Records and the page.
     db_path: Path = Path("data/workbench.sqlite")
-    page_path: Path | None = None
+    page_path: Path | None = None                     # a file on disk; unset = read from the vault
+    page_vault_path: str = "_tools/cammina-workbench.html"
 
 
 def from_env(env: dict[str, str] | None = None) -> Settings:
@@ -109,4 +111,5 @@ def from_env(env: dict[str, str] | None = None) -> Settings:
         daily_token_limit=int(e.get("WORKBENCH_DAILY_TOKEN_LIMIT") or 2_000_000),
         db_path=Path(e.get("WORKBENCH_DB") or "data/workbench.sqlite"),
         page_path=Path(page) if page else None,
+        page_vault_path=e.get("WORKBENCH_PAGE_VAULT_PATH") or "_tools/cammina-workbench.html",
     )

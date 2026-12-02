@@ -82,3 +82,9 @@ def test_a_request_from_another_website_is_refused(client, access, engine):
     assert r.status_code == 403
     assert engine.calls == []
     assert ORIGIN != "https://evil.example"
+
+
+def test_the_fallbacks_setting_is_dropped_not_passed_on(client, access, engine):
+    r = ask(client, access, {**ASK, "fallbacks": "default"})
+    assert r.status_code == 200
+    assert "fallbacks" not in engine.calls[0][1]

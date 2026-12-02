@@ -47,6 +47,24 @@ developing. Then:
 
 Local mode only answers requests from the same computer.
 
+## How the workbench page uses it
+
+The server serves the workbench page straight from the vault (`_tools/cammina-workbench.html` on
+its branch), so there is still one copy of the workbench and the server always shows the current
+build. Before the page's own code runs, the server loads `workbench_server/static/bridge.js`. The
+bridge answers the page's GitHub and Claude calls through the server, so the workbench file does
+not change and keeps working on its own, as before, until everyone has moved to the site.
+
+## Try it end to end without touching GitHub
+
+```
+.venv\Scripts\python devake_vault_server.py C:/Users/nessp/Cammina-Vault 8790
+```
+
+This loads a copy of the local vault into a pretend GitHub, runs the server against it with a
+canned Claude reply, and serves the workbench at http://127.0.0.1:8790/. Saves land in the
+pretend copy and are thrown away when it stops.
+
 ## Where the code came from
 
 `access.py`, `github.py`, the evidence note checks and the test fakes are adapted from Peter
@@ -56,7 +74,7 @@ two in step.
 
 ## Not done yet
 
-- The workbench page itself still talks to GitHub and Claude directly (stage 2).
+- A test against the real GitHub on a vault test branch, which needs a GitHub key for the server.
 - Bedrock model ids are not set; they are filled in when the Amazon account is set up (stage 3).
 - Deployment beside the Vault Store on the server (stage 4), after the handover from Peter.
 - Checking copy checker uploads for personal data (roadmap K-02) and keeping reviewed results

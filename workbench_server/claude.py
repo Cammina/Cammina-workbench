@@ -23,6 +23,10 @@ from workbench_server.records import Records
 ALLOWED_FIELDS = {"model", "max_tokens", "messages", "system", "temperature", "top_p", "top_k",
                   "stop_sequences", "output_config", "thinking"}
 
+# Settings the workbench sends for Claude's own service (with its "server-side fallback" beta)
+# that are not passed on: accepted from the page and dropped before the request leaves.
+DROPPED_FIELDS = {"fallbacks"}
+
 
 class ClaudeRefused(Exception):
     def __init__(self, message: str, status: int):
@@ -65,7 +69,22 @@ class AnthropicEngine:
         return self._client.messages.create(**{**body, "model": model_id}).model_dump(mode="json")
 
 
+class DemoEngine:
+    """A canned reply, for trying the screens on one computer without calling any model."""
+
+    name = "demo"
+
+    def create(self, model_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        return {"id": "msg_demo", "type": "message", "role": "assistant", "model": model_id,
+                "content": [{"type": "text", "text": "Demo reply from the workbench server. No model was called."}],
+                "stop_reason": "end_turn", "usage": {"input_tokens": 0, "output_tokens": 0}}
+
+
 def engine_from_settings(settings: Settings) -> Engine | None:
+    if settings.claude_engine == "demo":
+        if settings.auth != "local":
+            raise ValueError("WORKBENCH_CLAUDE_ENGINE=demo is for one computer only (WORKBENCH_AUTH=local)")
+        return DemoEngine()
     if settings.claude_engine == "bedrock":
         return BedrockEngine(settings.aws_region)
     if settings.claude_engine == "anthropic":
@@ -82,6 +101,7 @@ class ClaudeRoute:
             raise ClaudeRefused("Claude is not switched on for this server.", 503)
         if not isinstance(body, dict):
             raise ClaudeRefused("The request must be a JSON object.", 400)
+        body = {k: v for k, v in body.items() if k not in DROPPED_FIELDS}
         extra = sorted(set(body) - ALLOWED_FIELDS)
         if extra:
             raise ClaudeRefused(f"These request fields are not allowed: {', '.join(extra)}.", 400)

@@ -10,10 +10,12 @@ Run it:  uvicorn workbench_server.app:app   (settings from the environment; see 
 from __future__ import annotations
 
 import ipaddress
+import re
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from workbench_server import rules
 from workbench_server.access import AccessDenied, AccessVerifier, Identity, identity_from_headers
@@ -24,7 +26,17 @@ from workbench_server.github import Conflict, GitHub, GitHubError
 from workbench_server.records import Records
 from workbench_server.vaultview import Vault, text_sha
 
+STATIC = Path(__file__).resolve().parent / "static"
+BRIDGE_TAG = '<script src="/bridge.js"></script>'
 SAVE_ATTEMPTS = 3
+
+
+def inject_bridge(html: str) -> str:
+    """Put the bridge first in <head>, before the page's own scripts can run."""
+    m = re.search(r"<head[^>]*>", html, re.I)
+    if m:
+        return html[:m.end()] + "\n" + BRIDGE_TAG + html[m.end():]
+    return BRIDGE_TAG + "\n" + html
 MAX_LIST_TEXT_FILES = 3000
 MAX_MESSAGE_CHARS = 500
 
@@ -110,9 +122,28 @@ def create_app(settings: Settings | None = None, *, gh: GitHub | None = None, en
 
     @app.get("/")
     def page(_who: Identity = Depends(identity)):
-        if not settings.page_path or not settings.page_path.is_file():
-            raise HTTPException(503, "The workbench page is not configured on this server.")
-        return FileResponse(settings.page_path, media_type="text/html; charset=utf-8",
+        """The workbench page, with the bridge loaded before anything else runs.
+
+        By default the page is read from the vault itself (`_tools/cammina-workbench.html` on the
+        server's branch), so the workbench keeps one copy and the server always serves the
+        current build. `WORKBENCH_PAGE` points at a file on disk instead.
+        """
+        if settings.page_path:
+            if not settings.page_path.is_file():
+                raise HTTPException(503, "The workbench page is not configured on this server.")
+            html = settings.page_path.read_text(encoding="utf-8")
+        else:
+            try:
+                html = vault.snapshot().read(settings.page_vault_path)
+            except GitHubError as exc:
+                raise github_error(exc) from None
+            if html is None:
+                raise HTTPException(503, f"The vault has no {settings.page_vault_path}.")
+        return HTMLResponse(inject_bridge(html), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/bridge.js")
+    def bridge(_who: Identity = Depends(identity)):
+        return FileResponse(STATIC / "bridge.js", media_type="text/javascript; charset=utf-8",
                             headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/me")
@@ -139,6 +170,33 @@ def create_app(settings: Settings | None = None, *, gh: GitHub | None = None, en
         if text is None:
             raise HTTPException(404, "not found")
         return {"path": path, "text": text, "sha": snap.sha(path)}
+
+    @app.get("/api/vault/contents")
+    def contents(path: str, _who: Identity = Depends(identity)) -> dict:
+        """A file with its text, or a folder's listing: whichever `path` is."""
+        if not rules.readable(path):
+            raise HTTPException(400, "That path cannot be read.")
+        try:
+            snap = vault.snapshot()
+            text = snap.read(path)
+            if text is not None:
+                return {"type": "file", "path": path, "text": text, "sha": snap.sha(path)}
+            entries = snap.listing(path)
+        except GitHubError as exc:
+            raise github_error(exc) from None
+        if not entries:
+            raise HTTPException(404, "not found")
+        return {"type": "dir", "path": path, "entries": entries}
+
+    @app.get("/api/vault/tree")
+    def tree(_who: Identity = Depends(identity)) -> dict:
+        """Every file path in the vault with its id, hidden paths left out."""
+        try:
+            snap = vault.snapshot()
+        except GitHubError as exc:
+            raise github_error(exc) from None
+        files = [{"path": p, "sha": snap.sha(p)} for p in sorted(snap.paths()) if rules.readable(p)]
+        return {"commit": snap.head.commit, "files": files}
 
     @app.get("/api/vault/list")
     def list_folder(folder: str = "", text: bool = False, _who: Identity = Depends(identity)) -> dict:

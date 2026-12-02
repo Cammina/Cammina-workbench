@@ -72,3 +72,11 @@ def test_access_mode_will_not_start_without_its_settings(make_app):
         make_app(auth="local", local_user="")
     with pytest.raises(ValueError):
         make_app(auth="none")
+
+
+def test_the_demo_claude_mode_is_refused_on_a_signed_in_server():
+    from workbench_server.claude import DemoEngine, engine_from_settings
+    from workbench_server.config import Settings
+    with pytest.raises(ValueError):
+        engine_from_settings(Settings(auth="access", claude_engine="demo"))
+    assert isinstance(engine_from_settings(Settings(auth="local", claude_engine="demo")), DemoEngine)
