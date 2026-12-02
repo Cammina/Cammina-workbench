@@ -58,7 +58,7 @@ not change and keeps working on its own, as before, until everyone has moved to 
 ## Try it end to end without touching GitHub
 
 ```
-.venv\Scripts\python devake_vault_server.py C:/Users/nessp/Cammina-Vault 8790
+.venv\Scripts\python dev\fake_vault_server.py C:/Users/nessp/Cammina-Vault 8790
 ```
 
 This loads a copy of the local vault into a pretend GitHub, runs the server against it with a
