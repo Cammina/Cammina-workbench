@@ -26,6 +26,8 @@ DEFAULT_WRITE_FILES = (
     "_taxonomy/review-decisions.json",
     "_taxonomy/plain-english-examples.json",
     "_taxonomy/linguistic-markers-export.json",
+    "_taxonomy/term-definitions.json",
+    "_taxonomy/topic-overviews.json",
 )
 
 DEFAULT_WRITE_EXTENSIONS = (".md", ".json")
