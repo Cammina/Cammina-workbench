@@ -29,6 +29,7 @@ DEFAULT_WRITE_FILES = (
     "_taxonomy/term-definitions.json",
     "_taxonomy/topic-overviews.json",
     "_taxonomy/evidence-groups.json",
+    "_taxonomy/evidence-scan-list.json",
     "_taxonomy/evidence-verifications.json",
     "_taxonomy/context-words.json",
     "_taxonomy/house-styles.json",
